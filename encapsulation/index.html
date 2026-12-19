@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>カプセル化のしくみ</title>
+<meta name="claude:search" content="OSI参照モデルの7層でカプセル化と非カプセル化を一段ずつ動かして見せる図解ページ。送るデータや宛先IP・ポート・MAC、TCP/UDP、TLS暗号化、HTTPの有無、IPsec VPNのトランスポートモードとトンネルモードを自分で設定でき、各層で付くヘッダとバイト数、暗号化される範囲、16進表示、物理層のビット列が入力に合わせて変わる。ネットワーク学習用の教材、PDUやESPの説明図。">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=Noto+Sans+JP:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d14,#e8ecff);--mute:light-dark(#4a5068,#a3abc8);
+--zone:light-dark(#eef2ff,#131a30);--line:light-dark(#c9d3f5,#28314f);--cobalt:#1240e0;--hi:#ffb020;--bad:#d4183d;
+--c7:light-dark(#dfe6ff,#27325a);--t7:var(--ink);
+--c6:light-dark(#c2cfff,#30428a);--t6:var(--ink);
+--c4:light-dark(#8ea6ff,#3d5ad0);--t4:light-dark(#0b0d14,#fff);
+--c3:light-dark(#1240e0,#6a8cff);--t3:light-dark(#fff,#08102a);
+--cv:light-dark(#0e7a5f,#3fd1a8);--tv:light-dark(#fff,#04140f);
+--c2:light-dark(#0b0d14,#e8ecff);--t2:light-dark(#fff,#0b0d14)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk","Noto Sans JP",sans-serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(30px,5vw,48px)}
+h2{font-size:clamp(22px,3vw,28px);margin-bottom:14px}
+h3{font:700 18px/1.3 "Noto Sans JP",sans-serif;margin:0 0 10px}
+.band{padding-block:clamp(24px,4vw,52px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--cobalt);color:#fff;padding-block:clamp(22px,3vw,36px)}
+header p{margin:8px 0 0;max-width:62ch;color:#dfe6ff}
+.stage{background:var(--zone)}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:18px}
+.cfg{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px 24px;margin-bottom:26px}
+.cfg h2{font-size:20px;margin-bottom:8px}
+label{display:block;font-size:13px;font-weight:600;color:var(--mute);margin-bottom:4px}
+textarea,input[type=text],select{width:100%;font:16px/1.4 Inter,"Noto Sans JP",sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:6px;padding:9px 10px;min-height:44px}
+textarea{min-height:92px;resize:vertical}
+[aria-invalid=true]{border-color:var(--bad)}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;align-items:end}
+.chk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px;font-weight:600;color:var(--ink);margin:0}
+.chk input{width:20px;height:20px;accent-color:var(--cobalt)}
+[hidden]{display:none!important}
+.pre{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.pre button{min-height:36px;padding:0 12px;font-size:14px;border-width:1.5px}
+.meta{font-size:13px;color:var(--mute)}
+.warn{color:var(--bad);font-weight:600}
+.net{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,.5fr) minmax(0,1fr);gap:12px;align-items:end}
+.host h3{margin:0 0 8px;font:600 15px/1.3 "Noto Sans JP",sans-serif;color:var(--mute)}
+.lad{display:grid;gap:4px}
+.lv{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:6px 12px;border-radius:6px;background:var(--bg);border:1px solid var(--line);font-size:14px;transition:background .3s,color .3s}
+.lv b{font-weight:600}.lv b i{font-style:normal;font-family:"Space Grotesk",sans-serif;color:var(--mute);margin-right:8px}
+.lv span{color:var(--mute);font-size:13px;white-space:nowrap}
+.lv.on{background:var(--cobalt);border-color:var(--cobalt);color:#fff}.lv.on span,.lv.on b i{color:#dfe6ff}
+.wire{position:relative;height:36px;border-bottom:4px solid var(--ink);margin-bottom:15px}
+.wire i{position:absolute;bottom:-11px;left:0;width:18px;height:18px;border-radius:50%;background:var(--cobalt);border:3px solid var(--bg);opacity:0}
+.wire.go i{opacity:1;animation:run 1.4s linear infinite}
+@keyframes run{from{left:0}to{left:calc(100% - 18px)}}
+.wire small{position:absolute;top:0;left:0;right:0;text-align:center;font-size:13px;color:var(--mute)}
+.pk{margin-top:26px}
+.pkhead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;align-items:baseline;margin-bottom:12px}
+.pkhead strong{font:600 22px/1.2 "Space Grotesk","Noto Sans JP",sans-serif}
+.pkhead span{color:var(--mute);font-size:14px}
+.strip{overflow-x:auto;padding-bottom:2px}
+.blocks,.rng{display:flex}
+.blocks{min-height:96px;border-radius:6px;overflow:hidden}
+.bk{display:flex;flex-direction:column;justify-content:center;padding:8px 7px;border-right:2px solid var(--bg);font-size:13px;line-height:1.3;overflow:hidden;transition:opacity .5s;animation:pop .5s ease-out}
+.bk:last-child{border-right:0}
+.bk b{font-size:14px;font-weight:700;white-space:nowrap}
+.bk span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk .v{font-family:"Space Grotesk",monospace}
+.k-data{background:var(--bg);color:var(--ink);border:2px dashed var(--mute)}
+.k-data.enc{background:repeating-linear-gradient(135deg,var(--c6) 0 6px,var(--bg) 6px 12px);border-style:solid}
+.k-ah{background:var(--c7);color:var(--t7)}
+.k-ph,.k-pt{background:var(--c6);color:var(--t6)}
+.k-th{background:var(--c4);color:var(--t4)}
+.k-nh,.k-onh{background:var(--c3);color:var(--t3)}
+.k-onh{background:repeating-linear-gradient(90deg,var(--c3) 0 10px,color-mix(in srgb,var(--c3) 80%,var(--bg)) 10px 12px)}
+.k-esp,.k-espt,.k-icv{background:var(--cv);color:var(--tv)}
+.k-dh,.k-dt{background:var(--c2);color:var(--t2)}
+.k-pad{background:repeating-linear-gradient(90deg,var(--line) 0 4px,var(--zone) 4px 8px);color:var(--ink)}
+.bk.lock{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.28) 0 5px,transparent 5px 11px)}
+.bk.new{outline:4px solid var(--hi);outline-offset:-4px}
+.bk.gone{opacity:.28;text-decoration:line-through}
+.rng .c{height:24px;margin-top:4px;border-right:2px solid transparent;font-size:13px;line-height:24px;white-space:nowrap;overflow:visible;font-weight:600;padding-left:4px}
+.rng .e{background:var(--hi);color:#1a1200}
+.rng .a{background:color-mix(in srgb,var(--hi) 35%,transparent);color:var(--ink)}
+@keyframes pop{from{transform:translateY(-14px);opacity:0}to{transform:none;opacity:1}}
+.bits{font:500 15px/1.5 "Space Grotesk",monospace;letter-spacing:.06em;background:var(--c2);color:var(--t2);padding:14px;border-radius:6px;overflow:hidden;white-space:nowrap;min-height:96px;display:flex;align-items:center}
+.bits span{animation:slide 10s linear infinite}
+@keyframes slide{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.say{margin:14px 0 0;font-size:16px;max-width:75ch}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
+button{font:600 15px "Noto Sans JP",sans-serif;min-height:44px;padding:0 18px;border-radius:8px;border:2px solid var(--cobalt);background:var(--bg);color:var(--ink);cursor:pointer}
+button.pri{background:var(--cobalt);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+input[type=range]{flex:1 1 180px;accent-color:var(--cobalt);height:44px}
+.count{font:600 15px "Space Grotesk",sans-serif;color:var(--mute)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:clamp(20px,4vw,48px)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13px}
+tbody th{width:8.5em}
+td code,pre{font:500 14px/1.5 "Space Grotesk",monospace;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;background:var(--zone);padding:10px 12px;border-radius:6px;margin:0 0 10px}
+.row{display:grid;grid-template-columns:9.5em minmax(0,1fr) 4.5em;gap:10px;align-items:center;margin:7px 0;font-size:14px}
+.bar{height:22px;border-radius:3px;min-width:3px}
+.row em{font-style:normal;text-align:right;font-family:"Space Grotesk",sans-serif}
+.total{font:600 clamp(34px,5vw,46px)/1 "Space Grotesk",sans-serif;color:var(--cobalt)}
+:root[data-theme=dark] .total{color:#7d9bff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .total{color:#7d9bff}}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:20px}
+.cmp .card.on{border:2px solid var(--cvar,var(--cobalt))}
+.cmp dl{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:6px 12px;margin:14px 0 0;font-size:15px}
+.cmp dt{color:var(--mute);font-weight:600;font-size:13px;padding-top:2px}.cmp dd{margin:0}
+.ovh{font:600 28px/1 "Space Grotesk",sans-serif;color:var(--cv)}
+.scope{display:grid;gap:12px}
+.sc{display:grid;grid-template-columns:10em minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.track{display:flex;gap:4px}
+.track div{flex:1;height:30px;border-radius:4px;background:var(--line);font-size:12px;display:flex;align-items:center;justify-content:center;color:var(--mute);white-space:nowrap;overflow:hidden}
+.track div.hit{background:var(--cobalt);color:#fff}
+.track div.vp{background:var(--cv);color:var(--tv)}
+.note{color:var(--mute);font-size:14px;margin-top:12px}
+@media(max-width:760px){.cfg{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:620px){.net{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.wire{grid-column:1/-1;order:3;margin:0}.lv span{display:none}.lv{font-size:13px;padding:6px 8px}.lv b i{margin-right:4px}.bk{padding:6px}.bk b{font-size:13px}.bk .sub{display:none}.sc{grid-template-columns:minmax(0,1fr);gap:4px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.wire.go i{left:45%}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>データは層を下るたびに<br>ヘッダで包まれる</h1>
+<p>OSI 参照モデルの 7 層で、送信側が上から順にヘッダを付け（カプセル化）、受信側が下から順に外す（非カプセル化）様子を追います。送るデータや宛先、VPN のモードを変えると、ヘッダの中身とバイト数がその場で変わります。</p>
+</div></header>
+
+<section class="band stage"><div class="wrap">
+<div class="card cfg">
+  <div>
+    <h2>送るデータ</h2>
+    <label for="payload">メッセージ（UTF-8 で送信）</label>
+    <textarea id="payload" maxlength="3000"></textarea>
+    <div class="pre">
+      <button data-p="こんにちは">日本語</button>
+      <button data-p="Hello, OSI!">英語</button>
+      <button data-p="hi">2 バイト</button>
+      <button data-p="long">長文（MTU 超え）</button>
+      <span class="meta" id="plen"></span>
+    </div>
+  </div>
+  <div class="opts">
+    <div><label for="app">L7 アプリ</label><select id="app"><option value="http">HTTP POST</option><option value="raw">なし（データのみ）</option></select></div>
+    <div><label for="l4">L4 トランスポート</label><select id="l4"><option value="tcp">TCP</option><option value="udp">UDP</option></select></div>
+    <div><label for="vpn">L3 VPN（IPsec ESP）</label><select id="vpn"><option value="none">使わない</option><option value="transport">トランスポートモード</option><option value="tunnel">トンネルモード</option></select></div>
+    <label class="chk"><input type="checkbox" id="tls"> L6 で暗号化（TLS 1.3）</label>
+    <div><label for="sip">送信元 IP</label><input type="text" id="sip" inputmode="decimal"></div>
+    <div><label for="dip">宛先 IP</label><input type="text" id="dip" inputmode="decimal"></div>
+    <div class="tun"><label for="vsip">トンネル送信元 IP（外側）</label><input type="text" id="vsip" inputmode="decimal"></div>
+    <div class="tun"><label for="vdip">VPN ゲートウェイ IP（外側）</label><input type="text" id="vdip" inputmode="decimal"></div>
+    <div><label for="sport">送信元ポート</label><input type="text" id="sport" inputmode="numeric"></div>
+    <div><label for="dport">宛先ポート</label><input type="text" id="dport" inputmode="numeric"></div>
+    <div><label for="smac">送信元 MAC</label><input type="text" id="smac"></div>
+    <div><label for="dmac">宛先 MAC（次の機器）</label><input type="text" id="dmac"></div>
+    <div style="grid-column:1/-1" class="pre"><button id="reset">初期値に戻す</button><span class="meta" id="err"></span></div>
+  </div>
+</div>
+
+<div class="net">
+  <div class="host"><h3 id="hS">送信側</h3><div class="lad" id="ladS"></div></div>
+  <div class="wire" id="wire"><small>ケーブル / 電波</small><i></i></div>
+  <div class="host"><h3 id="hR">受信側</h3><div class="lad" id="ladR"></div></div>
+</div>
+<div class="card pk">
+  <div class="pkhead"><strong id="pdu"></strong><span id="size"></span></div>
+  <div id="view"></div>
+  <p class="say" id="say"></p>
+  <div class="ctl">
+    <button id="prev">前へ</button>
+    <button id="play" class="pri">再生</button>
+    <button id="next">次へ</button>
+    <input type="range" id="step" min="0" max="13" value="0" aria-label="ステップ">
+    <span class="count" id="count"></span>
+  </div>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap grid2">
+  <div>
+    <h2 id="dTitle"></h2>
+    <div id="detail"></div>
+  </div>
+  <div>
+    <h2 id="bTitle"></h2>
+    <div class="total" id="ratio"></div>
+    <p class="note" style="margin-top:4px" id="rNote"></p>
+    <div id="bytes"></div>
+    <p class="note" id="mtu"></p>
+  </div>
+</div></section>
+
+<section class="band stage" id="vpn-modes"><div class="wrap">
+  <h2>VPN：トランスポートモードは中身だけ、トンネルモードはパケットごと包む</h2>
+  <p style="margin:0 0 18px;max-width:75ch">IPsec ESP の 2 つのモードを、いま入力しているデータで並べました。黄色の帯が暗号化される範囲、薄い帯が暗号化はされず改ざん検知（認証）だけされる範囲です。</p>
+  <div class="cmp" id="cmp"></div>
+  <p class="note">ESP は AES-GCM を想定し、ESP ヘッダ 16B（SPI 4B + シーケンス番号 4B + IV 8B）、トレーラ（パディング + パッド長 1B + 次ヘッダ 1B、4 バイト境界に揃える）、認証データ 16B で計算しています。NAT を越えるための UDP 4500 番カプセル化（NAT-T）は含めていません。</p>
+</div></section>
+
+<section class="band"><div class="wrap" style="display:grid;gap:40px">
+  <div>
+    <h2>ヘッダごとに「届け先の範囲」が違う</h2>
+    <div class="scope" id="scope"></div>
+    <p class="note" id="scopeNote"></p>
+  </div>
+  <div>
+    <h2>OSI 7 層と呼び名（PDU）</h2>
+    <table>
+      <thead><tr><th>層</th><th>PDU</th><th>付けるもの</th><th>識別に使うもの</th></tr></thead>
+      <tbody id="pduT"></tbody>
+    </table>
+    <p class="note">実際の TCP/IP では L5〜L7 の境目ははっきりせず、HTTP や TLS が複数の層の役割をまとめて担います。このページでは HTTP を L7、TLS を L6、IPsec を L3 として描いています。L5 は独立したヘッダを持たないため、何も付きません。</p>
+  </div>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const enc=new TextEncoder();
+const hex=(a,n=24)=>[...a.slice(0,n)].map(b=>b.toString(16).padStart(2,'0')).join(' ')+(a.length>n?' …':'');
+const bin=a=>[...a].map(b=>b.toString(2).padStart(8,'0')).join(' ');
+const short=t=>{const a=[...t];return a.length>24?a.slice(0,24).join('')+'…':t};
+const h2=n=>n.toString(16).padStart(2,'0');
+const DEF={payload:'こんにちは',app:'http',l4:'tcp',tls:false,vpn:'none',sip:'192.168.1.10',dip:'203.0.113.5',vsip:'198.51.100.10',vdip:'203.0.113.1',sport:'52344',dport:'80',smac:'08:00:27:aa:bb:cc',dmac:'00:1a:2b:3c:4d:5e'};
+const KEY='encap-osi-v1';
+let C={...DEF};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k in DEF)if(typeof s[k]==typeof DEF[k])C[k]=s[k]}catch(e){}
+const OK={app:['http','raw'],l4:['tcp','udp'],vpn:['none','transport','tunnel']};
+for(const k in OK)if(!OK[k].includes(C[k]))C[k]=DEF[k];
+const ids=['payload','app','l4','vpn','sip','dip','vsip','vdip','sport','dport','smac','dmac'];
+const okIP=s=>/^(\d{1,3})(\.\d{1,3}){3}$/.test(s)&&s.split('.').every(n=>+n<256);
+const okPort=s=>/^\d{1,5}$/.test(s)&&+s<65536;
+const okMAC=s=>/^[0-9a-f]{2}([:-][0-9a-f]{2}){5}$/i.test(s);
+const chk={sip:okIP,dip:okIP,vsip:okIP,vdip:okIP,sport:okPort,dport:okPort,smac:okMAC,dmac:okMAC};
+const macB=s=>s.split(/[:-]/).map(h=>parseInt(h,16));
+let M,ST=[],cur=0,timer=null;
+
+function vals(){
+ const v={};let bad=false;
+ for(const k in chk){const ok=chk[k](C[k].trim());$(k).setAttribute('aria-invalid',!ok);v[k]=ok?C[k].trim():DEF[k];if(!ok&&!$(k).closest('[hidden]'))bad=true}
+ $('err').textContent=bad?'赤枠の値は形式が正しくないため、初期値で計算しています':'';
+ return v;
+}
+function model(v,vpn){
+ const tcp=C.l4=='tcp',tls=C.tls,http=C.app=='http',tun=vpn=='tunnel',vp=vpn!='none';
+ const data=enc.encode(C.payload),D=data.length;
+ const ahTxt=http?`POST /message HTTP/1.1\r\nHost: ${v.dip}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${D}\r\n\r\n`:'';
+ const AH=enc.encode(ahTxt).length,PH=tls?5:0,PT=tls?17:0,TH=tcp?20:8,NH=20,DH=14,DT=4;
+ const L4=TH+PH+AH+D+PT,inner=tun?NH+L4:L4;
+ const EPAD=vp?(4-(inner+2)%4)%4:0,ESP=vp?16:0,ESPT=vp?EPAD+2:0,ICV=vp?16:0,ONH=tun?20:0;
+ const IP=ONH+NH+ESP+L4+ESPT+ICV,PAD=Math.max(0,46-IP),FR=DH+IP+PAD+DT;
+ const plain=enc.encode(ahTxt+C.payload);
+ let x=2463534242;const cipher=plain.map(()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return (x>>>0)&255});
+ const nxt=tun?'4（IPv4）':tcp?'6（TCP）':'17（UDP）';
+ const B={ah:AH,data:D,ph:PH,pt:PT,th:TH,nh:NH,onh:ONH,esp:ESP,espt:ESPT,icv:ICV,dh:DH,pad:PAD,dt:DT};
+ const N={ah:'HTTPヘッダ',data:'データ',ph:'TLSヘッダ',pt:'TLSトレーラ',th:tcp?'TCPヘッダ':'UDPヘッダ',nh:tun?'元のIPヘッダ':'IPヘッダ',onh:'新IPヘッダ（外側）',esp:'ESPヘッダ',espt:'ESPトレーラ',icv:'ESP認証データ',dh:'Ethernetヘッダ',pad:'パディング',dt:'FCS'};
+ const SN={ah:'HTTP',data:'データ',ph:'TLS',pt:'TLS末尾',th:tcp?'TCP':'UDP',nh:tun?'元IP':'IP',onh:'新IP',esp:'ESP',espt:'ESP末尾',icv:'ICV',dh:'Eth',pad:'Pad',dt:'FCS'};
+ const S={ah:'POST /message',ph:'種別・長さ',pt:'認証タグ',th:`ポート ${v.dport}`,nh:v.dip,onh:v.vdip,esp:'SPI・連番・IV',espt:`次 ${nxt.split('（')[0]}`,icv:'改ざん検知',dh:v.dmac,pad:'最小長あわせ',dt:'誤り検出'};
+ const b7=http?['ah','data']:['data'],b6=tls?['ph',...b7,'pt']:b7,b4=['th',...b6],b3=['nh',...b4];
+ const bE=tun?['onh','esp','nh',...b4,'espt','icv']:['nh','esp',...b4,'espt','icv'];
+ const b2=['dh',...(vp?bE:b3),...(PAD?['pad']:[]),'dt'];
+ const encE=tun?['nh',...b4,'espt']:[...b4,'espt'];
+ const pre=[0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xaa,0xab],eh=[...macB(v.dmac),...macB(v.smac),8,0];
+ return {v,vpn,tun,vp,tcp,tls,http,data,D,ahTxt,AH,PH,PT,TH,NH,L4,EPAD,ESP,ESPT,ICV,ONH,IP,PAD,FR,B,N,SN,S,cipher,pre,eh,nxt,b7,b6,b4,b3,bE,b2,encE};
+}
+const LY=[
+ {no:7,n:'アプリケーション層',p:m=>m.http?'HTTP':'—',pdu:'データ',add:'HTTP ヘッダなど',id:'URL・ホスト名'},
+ {no:6,n:'プレゼンテーション層',p:m=>m.tls?'TLS':'UTF-8',pdu:'データ',add:'暗号化・文字コード変換',id:'—'},
+ {no:5,n:'セッション層',p:()=>'—',pdu:'データ',add:'（なし）',id:'—'},
+ {no:4,n:'トランスポート層',p:m=>m.tcp?'TCP':'UDP',pdu:'セグメント',add:'TCP/UDP ヘッダ',id:'ポート番号'},
+ {no:3,n:'ネットワーク層',p:m=>m.vp?'IP + ESP':'IPv4',pdu:'パケット',add:'IP ヘッダ（＋ IPsec ESP）',id:'IP アドレス'},
+ {no:2,n:'データリンク層',p:()=>'Ethernet',pdu:'フレーム',add:'ヘッダ + FCS',id:'MAC アドレス'},
+ {no:1,n:'物理層',p:()=>'信号',pdu:'ビット',add:'プリアンブル',id:'—'}];
+function steps(){
+ const m=M,v=m.v,s=[],sum=p=>p.reduce((a,k)=>a+m.B[k],0),q=short(C.payload);
+ const P={7:m.b7,6:m.b6,5:m.b6,4:m.b4,3:m.b3,esp:m.bE,2:m.b2};
+ const nw={7:['ah'],6:['ph','pt'],5:[],4:['th'],3:['nh'],esp:m.tun?['onh','esp','espt','icv']:['esp','espt','icv'],2:['dh','pad','dt']};
+ const sayS={
+  7:m.http?`アプリが「${q}」を HTTP で送るため、リクエスト行とヘッダ（${m.AH}B）をデータの前に付けます。`:'アプリはデータをそのまま下の層に渡します。アプリのヘッダは付きません。',
+  6:m.tls?'文字を UTF-8 のバイト列に変え、TLS で HTTP ごと暗号化します。前に 5B のレコードヘッダ、後ろに 17B（種別 1B + 認証タグ 16B）が付きます。':'文字を UTF-8 のバイト列（16 進表示）に変換します。暗号化しないので、ヘッダは付きません。',
+  5:'セッション層は通信の開始・維持・終了を管理します。TCP/IP では独立したヘッダがなく、ここでは何も付きません。',
+  4:m.tcp?`TCP ヘッダ（20B）を付けます。宛先ポート ${v.dport} で受信側のアプリを指定し、順番を管理するシーケンス番号を入れます。`:'UDP ヘッダ（8B）を付けます。ポート番号と長さだけの軽いヘッダで、再送や順序の管理はしません。',
+  3:`IP ヘッダ（20B）を付けます。最終的な宛先 ${v.dip} はここに入り、途中のルータはこの値を見て道を選びます。`+(m.vp?'次に IPsec がこのパケットを処理します。':''),
+  esp:m.tun?`IPsec ESP（トンネルモード）が、元の IP ヘッダを含むパケット全体を暗号化し、VPN ゲートウェイ ${v.vdip} 宛ての新しい IP ヘッダ（20B）で包みます。途中の機器からは本当の宛先 ${v.dip} もポート番号も見えません。`:`IPsec ESP（トランスポートモード）が、IP ヘッダの後ろ（${m.tcp?'TCP':'UDP'} ヘッダ以降）を暗号化します。元の IP ヘッダは残り、直後に ESP ヘッダ（16B）、末尾にトレーラ（${m.ESPT}B）と認証データ（16B）が付きます。IP ヘッダのプロトコル番号は 50（ESP）に変わります。`,
+  2:'Ethernet ヘッダ（14B）を前に、FCS（4B）を後ろに付けます。宛先 MAC は最終宛先ではなく、次に渡す機器（ルータ）です。'+(m.PAD?`中身が 46B に満たないため、${m.PAD}B のパディングで埋めます。`:''),
+  1:`フレーム ${m.FR}B を 0 と 1 の信号に変え、同期用のプリアンブル 8B を先頭に付けて送り出します。`};
+ const sayR={
+  1:'受信側の NIC が信号を受け取り、プリアンブルで同期してビット列からフレームを組み立てます。',
+  2:`宛先 MAC が自分宛てか、FCS でフレームが壊れていないかを確かめ、Ethernet ヘッダと FCS${m.PAD?'、パディング':''}を外します。`,
+  esp:m.tun?`VPN ゲートウェイ ${v.vdip} が外側の IP ヘッダを見て受け取り、認証データで改ざんがないか確かめてから復号します。新 IP ヘッダと ESP を外すと元の IP パケットが現れ、本来の宛先 ${v.dip} へ転送されます。`:'IP ヘッダのプロトコル番号 50 を見て ESP と判断し、認証データで改ざんがないか確かめてから復号します。ESP ヘッダ・トレーラ・認証データを外します。',
+  3:`宛先 IP ${v.dip} が自分か確かめ、プロトコル番号 ${m.tcp?'6（TCP）':'17（UDP）'}を見て中身を渡します。IP ヘッダを外します。`,
+  4:`宛先ポート ${v.dport} を見て、待ち受けているアプリに渡します。${m.tcp?'順番の並べ替えと確認応答もここで行います。TCP':'UDP'} ヘッダを外します。`,
+  5:'セッション層では外すヘッダはありません。通信がどのやり取りに属するかの管理だけを行います。',
+  6:m.tls?'TLS の認証タグで改ざんがないか確かめて復号し、TLS ヘッダとトレーラを外します。バイト列は次の層で文字に戻ります。':'UTF-8 のバイト列を文字に戻す準備をします。外すヘッダはありません。',
+  7:(m.http?`HTTP ヘッダを読み、Content-Length ${m.D}B 分のデータを取り出します。`:'')+`送信側で作ったのと同じ「${q}」が届きました。`};
+ const seq=['7','6','5','4','3',...(m.vp?['esp']:[]),'2','1'];
+ const espS=new Set(m.vp?['esp','2','1']:[]);
+ const viewOf=(st,h,lock)=>st=='7'?'text':h=='R'&&st=='6'?'hex':(m.tls||lock)?'enc':'hex';
+ for(const st of seq){const lock=espS.has(st),no=st=='esp'?3:+st;
+  s.push(st=='1'?{h:'S',st,no,bits:1,say:sayS[1]}:{h:'S',st,no,p:P[st],n:nw[st],lock,view:viewOf(st,'S',lock),say:sayS[st]})}
+ for(const st of [...seq].reverse()){const lock=espS.has(st),no=st=='esp'?3:+st;
+  s.push(st=='1'?{h:'R',st,no,bits:1,say:sayR[1]}:{h:'R',st,no,p:P[st],g:(st=='5'?[]:nw[st]).filter(k=>P[st].includes(k)),lock,view:viewOf(st,'R',lock),say:sayR[st]})}
+ s.forEach(x=>{if(x.p){x.sum=sum(x.p);x.left=sum(x.p.filter(k=>!(x.g||[]).includes(k)))}});
+ return s;
+}
+const lad=()=>LY.map(l=>`<div class="lv" data-no="${l.no}"><b><i>L${l.no}</i>${l.n}</b><span>${esc(l.p(M))}</span></div>`).join('');
+function blockVal(m,k,view,locked){
+ if(k=='data'){
+  if(!m.D)return '（空）';
+  if(view=='text')return '「'+esc(short(C.payload))+'」';
+  if(view=='enc')return esc(hex(m.cipher.slice(m.AH),6));
+  return esc(hex(m.data,6));
+ }
+ return locked?'（暗号化）':esc(m.S[k]);
+}
+const grow=(m,k)=>(k=='data'?Math.max(Math.sqrt(m.B[k])*1.4,6):Math.max(Math.sqrt(m.B[k])*1.1,2.6)).toFixed(2);
+function strip(m,s){
+ const p=s.p,mw=`min-width:${p.length*54}px`;
+ const blocks=p.map(k=>{
+  const locked=s.lock&&m.encE.includes(k);
+  const c=['bk','k-'+k];if(s.g&&s.g.includes(k))c.push('gone');if(s.n&&s.n.includes(k))c.push('new');
+  if(k=='data'&&s.view=='enc')c.push('enc');else if(locked||(m.tls&&s.view=='enc'&&k=='ah'))c.push('lock');
+  return `<div class="${c.join(' ')}" style="flex:${grow(m,k)} 1 0"><b>${esc(m.SN[k])}</b><span class="sub v">${blockVal(m,k,s.view,locked||(k=='ah'&&s.view=='enc'))}</span><span class="v">${m.B[k]}B</span></div>`}).join('');
+ const rows=[];
+ if(p.includes('ph'))rows.push({lab:'TLS 暗号化',e:['ah','data','pt'],a:['ph']});
+ if(p.includes('esp'))rows.push({lab:'ESP 暗号化',e:m.encE,a:['esp']});
+ const rh=rows.map(r=>{const big=p.filter(k=>r.e.includes(k)).sort((x,y)=>grow(m,y)-grow(m,x))[0];return `<div class="rng" style="${mw}">`+p.map(k=>{
+  const e=r.e.includes(k),a=r.a.includes(k);let t='';
+  if(k==big)t=r.lab;else if(a)t='認証';
+  return `<div class="c ${e?'e':a?'a':''}" style="flex:${grow(m,k)} 1 0">${t}</div>`}).join('')+'</div>'}).join('');
+ return `<div class="strip"><div class="blocks" style="${mw}">${blocks}</div>${rh}</div>`;
+}
+function render(){
+ const s=ST[cur];
+ $('ladS').querySelectorAll('.lv').forEach(e=>e.classList.toggle('on',s.h=='S'&&+e.dataset.no==s.no));
+ $('ladR').querySelectorAll('.lv').forEach(e=>e.classList.toggle('on',s.h=='R'&&+e.dataset.no==s.no));
+ $('wire').classList.toggle('go',!!s.bits);
+ const ly=LY.find(l=>l.no==s.no);
+ $('pdu').textContent=`${s.h=='S'?'送信側':'受信側'} L${s.no} ${ly.n}${s.st=='esp'?'（IPsec ESP）':''}：${s.no==4&&!M.tcp?'データグラム':ly.pdu}`;
+ if(s.bits){
+  const b=bin([...M.pre,...M.eh]);
+  $('view').innerHTML=`<div class="bits"><span>${b}　…　${b}　…　</span></div>`;
+  $('size').textContent=`${M.FR}B + プリアンブル 8B = ${(M.FR+8)*8} ビット`;
+ }else{
+  $('size').textContent=s.g&&s.g.length?`${s.sum} → ${s.left} バイト`:`${s.sum} バイト`;
+  $('view').innerHTML=strip(M,s);
+ }
+ $('say').textContent=s.say;
+ $('count').textContent=`${cur+1} / ${ST.length}`;
+ $('step').max=ST.length-1;$('step').value=cur;$('prev').disabled=cur==0;$('next').disabled=cur==ST.length-1;
+ detail(s.st);
+}
+const rows=r=>`<table><tbody>${r.map(x=>`<tr><th>${esc(x[0])}</th><td>${x[2]?x[1]:esc(x[1])}</td></tr>`).join('')}</tbody></table>`;
+function detail(st){
+ const m=M,v=m.v;let t,h;
+ if(st=='7'){t=m.http?`L7 HTTP ヘッダ（${m.AH} バイト）`:'L7 アプリケーション';
+  h=m.http?`<pre>${esc(m.ahTxt.replace(/\r\n/g,'↵\n'))}${esc(C.payload)}</pre>`+rows([['Content-Length',`${m.D}（データのバイト数）`],['↵ の意味','改行 CR LF（2 バイト）']]):rows([['ヘッダ','なし'],['データ',C.payload||'（空）'],['大きさ',`${m.D} バイト`]]);}
+ else if(st=='6'){t=m.tls?'L6 TLS 1.3 レコード':'L6 表現形式の変換';
+  const r=[['文字数',`${[...C.payload].length} 文字`],['UTF-8',`${m.D} バイト`],['バイト列',`<code>${esc(hex(m.data))}</code>`,1]];
+  if(m.tls){const len=m.AH+m.D+17;r.push(['レコードヘッダ',`<code>17 03 03 ${h2(len>>8)} ${h2(len&255)}</code>（種別・版・長さ ${len}）`,1],['暗号文',`<code>${esc(hex(m.cipher))}</code>`,1],['トレーラ','内部種別 1B + 認証タグ 16B'],['暗号方式','AES-128-GCM（例）']);}
+  h=rows(r)+(m.tls?'<p class="note">暗号文は見た目を示すための擬似値です。HTTP ヘッダも暗号化され、途中の機器からは見えません。</p>':'');}
+ else if(st=='5'){t='L5 セッション層';h=rows([['役割','通信の開始・維持・終了、やり取りの区切りの管理'],['付くもの','なし（0 バイト）'],['TCP/IP での担当','TLS のセッション再開、HTTP の Keep-Alive、TCP の接続管理などに分散']]);}
+ else if(st=='4'){t=m.tcp?'L4 TCP ヘッダ（20 バイト）':'L4 UDP ヘッダ（8 バイト）';
+  h=rows(m.tcp?[['送信元ポート',v.sport],['宛先ポート',v.dport],['シーケンス番号','1（このデータの先頭位置）'],['確認応答番号','1'],['フラグ','PSH, ACK'],['ウィンドウ','64240'],['チェックサム','ヘッダとデータから計算']]:[['送信元ポート',v.sport],['宛先ポート',v.dport],['長さ',`${m.L4}（ヘッダ 8 + 中身 ${m.L4-8}）`],['チェックサム','ヘッダとデータから計算']]);}
+ else if(st=='3'){t=m.tun?'L3 元の IPv4 ヘッダ（内側・20 バイト）':'L3 IPv4 ヘッダ（20 バイト）';
+  const tot=m.tun?m.NH+m.L4:m.IP;
+  h=rows([['バージョン','4'],['全長',`${tot}${m.vp&&!m.tun?'（ESP 込み）':''}`],['TTL','64（ルータを通るごとに −1）'],['プロトコル',m.vp&&!m.tun?`50（ESP）※ ESP の次ヘッダに ${m.nxt}`:m.tcp?'6（TCP）':'17（UDP）'],['送信元 IP',v.sip],['宛先 IP',v.dip],['チェックサム','ヘッダから計算']]);}
+ else if(st=='esp'){t=`L3 IPsec ESP（${m.tun?'トンネル':'トランスポート'}モード）`;
+  const r=[];
+  if(m.tun)r.push(['新 IP ヘッダ',`${v.vsip} → ${v.vdip}、プロトコル 50（ESP）、全長 ${m.IP}`]);
+  r.push(['ESP ヘッダ','SPI 0x0000c0de（どの暗号鍵かを示す）、シーケンス番号 1（再送攻撃対策）、IV 8B'],
+   ['暗号化される範囲',m.tun?'元の IP ヘッダ 〜 ESP トレーラ':`${m.tcp?'TCP':'UDP'} ヘッダ 〜 ESP トレーラ`],
+   ['ESP トレーラ',`パディング ${m.EPAD}B + パッド長 1B + 次ヘッダ 1B ＝ ${m.ESPT}B（次ヘッダ ${m.nxt}）`],
+   ['認証データ','ICV 16B（ESP ヘッダ〜トレーラの改ざん検知）'],
+   ['見える宛先',m.tun?`外からは ${v.vdip}（VPN ゲートウェイ）だけ`:`${v.dip}（元の宛先がそのまま見える）`],
+   ['追加バイト',`${m.ONH+m.ESP+m.ESPT+m.ICV} バイト`]);
+  h=rows(r);}
+ else if(st=='2'){t='L2 Ethernet ヘッダ 14 + FCS 4 バイト';h=rows([['宛先 MAC',`${v.dmac}（次の機器）`],['送信元 MAC',v.smac],['タイプ','0x0800（中身は IPv4）'],['中身',`${m.IP} バイト${m.PAD?` + パディング ${m.PAD}`:''}`],['FCS','CRC-32 でフレームの破損を検出']]);}
+ else {t='L1 先頭のビット列';h=rows([['プリアンブル',`<code>${bin(m.pre.slice(0,7))}</code>`,1],['SFD',`<code>${bin([0xab])}</code>（ここからフレーム）`,1],['宛先 MAC',`<code>${bin(m.eh.slice(0,6))}</code>`,1],['送信元 MAC',`<code>${bin(m.eh.slice(6,12))}</code>`,1],['タイプ',`<code>${bin(m.eh.slice(12))}</code>`,1],['合計',`${(m.FR+8)*8} ビット`]]);}
+ $('dTitle').textContent=t;$('detail').innerHTML=h;
+}
+function summary(){
+ const m=M,ord=m.b2.filter(k=>m.B[k]>0||k=='data');
+ const mx=Math.max(...ord.map(k=>m.B[k]),1);
+ $('bTitle').textContent=`1 フレーム ${m.FR} バイトのうち、送りたいデータは ${m.D} バイト`;
+ $('ratio').textContent=Math.round(m.D/m.FR*100)+'%';
+ $('rNote').textContent=`が実データ。残りの ${m.FR-m.D} バイトはヘッダ・パディングなど届けるための付加情報です。`;
+ $('bytes').innerHTML=ord.map(k=>`<div class="row"><span>${esc(m.N[k])}</span><div class="bar k-${k}" style="width:${m.B[k]/mx*100}%"></div><em>${m.B[k]} B</em></div>`).join('');
+ const add=m.vp?` IPsec で ${m.ONH+m.ESP+m.ESPT+m.ICV} バイト増えています。`:'';
+ $('mtu').innerHTML=m.IP>1500?`<span class="warn">IP パケットが ${m.IP} バイトで、Ethernet の MTU 1500 を超えます。</span>実際には${m.tcp?' TCP が複数のセグメントに分けて送ります':' IP 層でフラグメントに分割されます'}。ここでは 1 つにまとめて描いています。${add}`:`IP パケット ${m.IP} バイト（MTU 1500 以内なので 1 フレームで届きます）。${add}`;
+ $('plen').textContent=`${[...C.payload].length} 文字 = ${m.D} バイト`;
+}
+function compare(v){
+ const info={transport:{t:'トランスポートモード',enc:'IP ヘッダより後ろ（L4 ヘッダ以降）',see:`元の宛先 ${v.dip} とプロトコル 50 が見える`,use:'端末同士の直接通信、L2TP/IPsec など'},
+  tunnel:{t:'トンネルモード',enc:'元の IP ヘッダを含むパケット全体',see:`VPN ゲートウェイ ${v.vdip} だけが見える`,use:'拠点間 VPN、リモートアクセス VPN'}};
+ $('cmp').innerHTML=['transport','tunnel'].map(md=>{const m=model(v,md),i=info[md];
+  const s={p:m.bE,lock:true,view:m.tls?'enc':'enc'};
+  return `<div class="card${C.vpn==md?' on':''}" style="--cvar:var(--cv)"><h3>${i.t}${C.vpn==md?'（選択中）':''}</h3>${strip(m,s)}
+  <dl><dt>暗号化</dt><dd>${esc(i.enc)}</dd><dt>途中から見える</dt><dd>${esc(i.see)}</dd><dt>主な用途</dt><dd>${esc(i.use)}</dd><dt>増えるバイト</dt><dd><span class="ovh">+${m.ONH+m.ESP+m.ESPT+m.ICV} B</span></dd></dl></div>`}).join('');
+}
+function scope(){
+ const hops=['送信PC','ルータ','ルータ','VPN GW','サーバ','アプリ'];
+ const r=[['MAC：隣の機器まで',[0,1]],['IP：宛先ホストまで',[0,1,2,3,4]],['ポート：中のアプリ',[4,5]]];
+ if(M.vp)r.splice(2,0,[M.tun?'ESP：トンネル区間':'ESP：端末同士',M.tun?[0,1,2,3]:[0,1,2,3,4],1]);
+ $('scope').innerHTML=r.map(([n,h,vp])=>`<div class="sc"><span>${n}</span><div class="track">${hops.map((x,i)=>`<div class="${h.includes(i)?(vp?'vp':'hit'):''}">${x}</div>`).join('')}</div></div>`).join('');
+ $('scopeNote').textContent='途中のルータはフレームの Ethernet ヘッダを外して次の区間用に付け替えます（L1〜L3 までしか見ない）。IP アドレスは宛先まで変わりません（NAT を通る場合を除く）。L4 以上は送信側と受信側のホストだけが読みます。'+(M.tun?'トンネルモードでは、外側の新 IP ヘッダは VPN ゲートウェイまでで外され、そこから先は元のパケットとして宛先へ届きます。':M.vp?'トランスポートモードの ESP は、送信端末から宛先端末までずっと付いたままです。':'');
+}
+function update(){
+ document.querySelectorAll('.tun').forEach(e=>e.hidden=C.vpn!='tunnel');
+ const v=vals();
+ M=model(v,C.vpn);ST=steps();cur=Math.min(cur,ST.length-1);
+ $('ladS').innerHTML=lad();$('ladR').innerHTML=lad();
+ $('hS').textContent=`送信側 PC　${v.sip}`;$('hR').textContent=M.tun?`受信側（VPN GW ${v.vdip} 経由）${v.dip}`:`受信側サーバ　${v.dip}`;
+ $('pduT').innerHTML=LY.map(l=>`<tr><td>L${l.no} ${l.n}</td><td><b>${l.no==4&&!M.tcp?'データグラム':l.pdu}</b></td><td>${l.add}</td><td>${l.id}</td></tr>`).join('');
+ summary();compare(v);scope();render();
+ try{localStorage.setItem(KEY,JSON.stringify(C))}catch(e){}
+}
+function fill(){for(const k of ids)$(k).value=C[k];$('tls').checked=C.tls}
+fill();
+for(const k of ids)$(k).addEventListener(k=='vpn'||k=='app'||k=='l4'?'change':'input',e=>{C[k]=e.target.value;update()});
+$('tls').addEventListener('change',e=>{C.tls=e.target.checked;
+ if(C.tls&&C.dport=='80'){C.dport='443';$('dport').value='443'}
+ if(!C.tls&&C.dport=='443'){C.dport='80';$('dport').value='80'}
+ update()});
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{
+ C.payload=b.dataset.p=='long'?'ネットワークのカプセル化を学ぶための長い文章です。'.repeat(32):b.dataset.p;$('payload').value=C.payload;update()});
+$('reset').onclick=()=>{C={...DEF};fill();update()};
+function go(i){cur=Math.max(0,Math.min(ST.length-1,i));render()}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='再生'}
+$('prev').onclick=()=>{stop();go(cur-1)};
+$('next').onclick=()=>{stop();go(cur+1)};
+$('step').oninput=e=>{stop();go(+e.target.value)};
+$('play').onclick=()=>{
+ if(timer)return stop();
+ if(cur==ST.length-1)go(0);
+ $('play').textContent='停止';
+ timer=setInterval(()=>{if(cur>=ST.length-1)return stop();go(cur+1)},2200);
+};
+document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if(e.key=='ArrowRight'){stop();go(cur+1)}if(e.key=='ArrowLeft'){stop();go(cur-1)}});
+update();
+}
+</script>
+</body>
+</html>
