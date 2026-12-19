@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>カプセル化のしくみ</title>
-<meta name="claude:search" content="OSI参照モデルの7層でカプセル化と非カプセル化を一段ずつ動かして見せる図解ページ。送るデータや宛先IP・ポート・MAC、TCP/UDP、TLS暗号化、HTTPの有無、IPsec VPNのトランスポートモードとトンネルモードを自分で設定でき、各層で付くヘッダとバイト数、暗号化される範囲、16進表示、物理層のビット列が入力に合わせて変わる。ネットワーク学習用の教材、PDUやESPの説明図。">
+<meta name="claude:search" content="OSI参照モデルの7層でカプセル化と非カプセル化を一段ずつ動かして見せる図解ページ。送るデータや宛先IP・ポート・MAC、TCP/UDP、TLS暗号化、HTTPの有無、IPsec VPNのトランスポートモードとトンネルモードを自分で設定でき、各層で付くヘッダとバイト数、暗号化される範囲（VPN の 2 モードを TCP と UDP で比較）、16進表示、物理層のビット列が入力に合わせて変わる。ネットワーク学習用の教材、PDUやESPの説明図。">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=Noto+Sans+JP:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -114,7 +114,8 @@ pre{white-space:pre-wrap;background:var(--zone);padding:10px 12px;border-radius:
 .cmp .card.on{border:2px solid var(--cvar,var(--cobalt))}
 .cmp dl{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:6px 12px;margin:14px 0 0;font-size:15px}
 .cmp dt{color:var(--mute);font-weight:600;font-size:13px;padding-top:2px}.cmp dd{margin:0}
-.ovh{font:600 28px/1 "Space Grotesk",sans-serif;color:var(--cv)}
+.ovh{font:600 24px/1.3 "Space Grotesk",sans-serif;color:var(--cv);white-space:nowrap;display:inline-block}
+.cl{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;margin:14px 0 6px;font-weight:700;font-size:15px}.cl span{font-weight:400;font-size:13px;color:var(--mute)}
 .scope{display:grid;gap:12px}
 .sc{display:grid;grid-template-columns:10em minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
 .track{display:flex;gap:4px}
@@ -199,7 +200,7 @@ pre{white-space:pre-wrap;background:var(--zone);padding:10px 12px;border-radius:
 
 <section class="band stage" id="vpn-modes"><div class="wrap">
   <h2>VPN：トランスポートモードは中身だけ、トンネルモードはパケットごと包む</h2>
-  <p style="margin:0 0 18px;max-width:75ch">IPsec ESP の 2 つのモードを、いま入力しているデータで並べました。黄色の帯が暗号化される範囲、薄い帯が暗号化はされず改ざん検知（認証）だけされる範囲です。</p>
+  <p style="margin:0 0 18px;max-width:75ch">IPsec ESP の 2 つのモードを、いま入力しているデータで TCP と UDP の両方について並べました。UDP ではヘッダが 8B に縮むだけで、暗号化される範囲はどちらも同じです。ポート番号も暗号化の内側に入るため、途中の機器からは TCP か UDP かも、どのアプリ宛てかも見えません（トランスポートモードでも同じ）。黄色の帯が暗号化される範囲、薄い帯が暗号化はされず改ざん検知（認証）だけされる範囲です。</p>
   <div class="cmp" id="cmp"></div>
   <p class="note">ESP は AES-GCM を想定し、ESP ヘッダ 16B（SPI 4B + シーケンス番号 4B + IV 8B）、トレーラ（パディング + パッド長 1B + 次ヘッダ 1B、4 バイト境界に揃える）、認証データ 16B で計算しています。NAT を越えるための UDP 4500 番カプセル化（NAT-T）は含めていません。</p>
 </div></section>
@@ -249,8 +250,8 @@ function vals(){
  $('err').textContent=bad?'赤枠の値は形式が正しくないため、初期値で計算しています':'';
  return v;
 }
-function model(v,vpn){
- const tcp=C.l4=='tcp',tls=C.tls,http=C.app=='http',tun=vpn=='tunnel',vp=vpn!='none';
+function model(v,vpn,l4=C.l4){
+ const tcp=l4=='tcp',tls=C.tls,http=C.app=='http',tun=vpn=='tunnel',vp=vpn!='none';
  const data=enc.encode(C.payload),D=data.length;
  const ahTxt=http?`POST /message HTTP/1.1\r\nHost: ${v.dip}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${D}\r\n\r\n`:'';
  const AH=enc.encode(ahTxt).length,PH=tls?5:0,PT=tls?17:0,TH=tcp?20:8,NH=20,DH=14,DT=4;
@@ -401,10 +402,13 @@ function summary(){
 function compare(v){
  const info={transport:{t:'トランスポートモード',enc:'IP ヘッダより後ろ（L4 ヘッダ以降）',see:`元の宛先 ${v.dip} とプロトコル 50 が見える`,use:'端末同士の直接通信、L2TP/IPsec など'},
   tunnel:{t:'トンネルモード',enc:'元の IP ヘッダを含むパケット全体',see:`VPN ゲートウェイ ${v.vdip} だけが見える`,use:'拠点間 VPN、リモートアクセス VPN'}};
- $('cmp').innerHTML=['transport','tunnel'].map(md=>{const m=model(v,md),i=info[md];
-  const s={p:m.bE,lock:true,view:m.tls?'enc':'enc'};
-  return `<div class="card${C.vpn==md?' on':''}" style="--cvar:var(--cv)"><h3>${i.t}${C.vpn==md?'（選択中）':''}</h3>${strip(m,s)}
-  <dl><dt>暗号化</dt><dd>${esc(i.enc)}</dd><dt>途中から見える</dt><dd>${esc(i.see)}</dd><dt>主な用途</dt><dd>${esc(i.use)}</dd><dt>増えるバイト</dt><dd><span class="ovh">+${m.ONH+m.ESP+m.ESPT+m.ICV} B</span></dd></dl></div>`}).join('');
+ const ovh=m=>m.ONH+m.ESP+m.ESPT+m.ICV;
+ $('cmp').innerHTML=['transport','tunnel'].map(md=>{const i=info[md];
+  const ms={tcp:model(v,md,'tcp'),udp:model(v,md,'udp')};
+  const strips=['tcp','udp'].map(l4=>{const m=ms[l4];
+   return `<p class="cl">${l4.toUpperCase()} の場合${C.l4==l4?'（選択中）':''}<span>IP パケット ${m.IP} B ・ ESP 次ヘッダ ${esc(m.nxt)}</span></p>${strip(m,{p:m.bE,lock:true,view:'enc'})}`}).join('');
+  return `<div class="card${C.vpn==md?' on':''}" style="--cvar:var(--cv)"><h3>${i.t}${C.vpn==md?'（選択中）':''}</h3>${strips}
+  <dl><dt>暗号化</dt><dd>${esc(i.enc)}</dd><dt>途中から見える</dt><dd>${esc(i.see)}</dd><dt>主な用途</dt><dd>${esc(i.use)}</dd><dt>増えるバイト</dt><dd><span class="ovh">TCP +${ovh(ms.tcp)} B</span>　<span class="ovh">UDP +${ovh(ms.udp)} B</span></dd></dl></div>`}).join('');
 }
 function scope(){
  const hops=['送信PC','ルータ','ルータ','VPN GW','サーバ','アプリ'];
